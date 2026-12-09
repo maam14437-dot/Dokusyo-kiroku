@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
+<meta charset="UTF-8">
 <!--
 ╔══════════════════════════════════════════════════════════════╗
 ║  ★ 先生用の設定 ★   書き換えるのは、下の 3 行の「＝」の右側だけです  ║
@@ -13,6 +14,7 @@
       1 にぶい ←――――――→ 5 びんかん
       ・人がいないのに計り続ける ………… 数字を小さくする（例：3 → 2）
       ・読んでいるのに止まってしまう …… 数字を大きくする（例：3 → 4）
+        または「いないびょう」を長くする（例：30 → 60）。じっと読む子が多いときに有効です。
 
   【いないびょう】動きがないまま何秒たったら「いない」として止めるか。10〜120。ふつうは 30。
 
@@ -23,12 +25,11 @@
      窓やカーテンが画面のはしに来るように、カメラの向きを調整すると効果的です。
 -->
 <script type="text/plain" id="teacher-settings">
-かんど ＝ 1
-いないびょう ＝ 10
-しらべる ＝ はい
+かんど ＝ 3
+いないびょう ＝ 30
+しらべる ＝ いいえ
 </script>
 <!-- ↑ 先生用の設定はここまで。ここから下は書き換えないでください。 -->
-<meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- 外部への通信をすべて禁止（記録・映像が端末の外へ出ないようにする） -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; media-src mediastream: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
@@ -148,6 +149,8 @@ svg.ic.solid{fill:currentColor}
 .face:active{transform:translateY(3px);box-shadow:0 1px 0 var(--line)}
 .face .ic{font-size:84px;stroke-width:1.6}
 .f3 .ic{color:#e08a2c}.f2 .ic{color:var(--accent)}.f1 .ic{color:#6b7a80}
+.sub-btn{min-width:0;font-size:19px;padding:12px 22px;margin-top:6px;color:var(--sub)}
+.sub-btn .ic{font-size:24px}
 
 /* おわり */
 .done{display:flex;flex-direction:column;align-items:center;gap:18px;padding-top:30px;text-align:center}
@@ -170,7 +173,7 @@ svg.ic.solid{fill:currentColor}
 .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
 .wd{text-align:center;font-size:15px;color:var(--sub);padding:2px 0 4px}
 .wd.sun{color:#b5523a}.wd.sat{color:#3f6f9c}
-.day{aspect-ratio:6/5;min-height:58px;border:1px solid var(--line);background:#fff;border-radius:12px;padding:5px 2px;
+.day{min-height:70px;border:1px solid var(--line);background:#fff;border-radius:12px;padding:5px 2px;
   display:flex;flex-direction:column;align-items:center;gap:2px;font-size:16px}
 .day.empty{visibility:hidden}
 .day.has{background:var(--accent-weak);border-color:#bddfd2}
@@ -178,7 +181,7 @@ svg.ic.solid{fill:currentColor}
 .day .m{font-size:12px;font-weight:700;color:var(--accent-dark);white-space:nowrap}
 .day.today{box-shadow:inset 0 0 0 2px var(--accent)}
 .day.sel{border:2px solid var(--ink)}
-.detail{margin-top:14px}
+.detail{margin-top:14px;scroll-margin-bottom:110px}
 .detail h3{margin:0 0 10px;font-size:19px}
 .list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .list li{display:flex;align-items:center;gap:12px;font-size:19px;padding:6px 0;border-bottom:1px solid var(--line)}
@@ -231,6 +234,12 @@ svg.ic.solid{fill:currentColor}
 .btn-del:disabled{opacity:.4;cursor:default}
 .dlg-del .del-ic{width:72px;height:72px;margin:0 auto 14px;border-radius:50%;background:#fbe9e3;color:var(--stop);display:grid;place-items:center;font-size:40px}
 .dlg-del p b{font-size:26px;display:inline-block;margin-bottom:6px}
+.hold{position:relative;overflow:hidden;touch-action:none}
+.hold > *{position:relative}
+.hold span{display:flex;flex-direction:column;line-height:1.2}
+.hold small{font-size:13px;font-weight:400;opacity:.9}
+.hold::before{content:"";position:absolute;inset:0;background:rgba(0,0,0,.28);transform:scaleX(0);transform-origin:left}
+.hold.holding::before{transform:scaleX(1);transition:transform 2s linear}
 .toast{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 22px;border-radius:999px;font-size:18px;font-weight:700;z-index:20}
 
 /* ダイアログ */
@@ -258,7 +267,7 @@ dialog .btn{min-width:150px;font-size:20px;padding:14px 18px}
     <div class="idle" id="idle">
       <p class="today">きょう<b id="todayNum">0</b><span id="todayUnit">ふん</span> よんだよ</p>
       <div class="modes" role="radiogroup" aria-label="はかりかた">
-        <button class="mode" role="radio" data-m="free"><i data-i="infinity"></i>じゆうに</button>
+        <button class="mode" role="radio" data-m="free"><i data-i="infinity"></i>すきなだけ</button>
         <button class="mode" role="radio" data-m="t10"><i data-i="timer"></i>10ぷん</button>
       </div>
       <button class="start" id="btnStart" aria-label="よみはじめる"><i data-i="play"></i>よみはじめる</button>
@@ -296,6 +305,7 @@ dialog .btn{min-width:150px;font-size:20px;padding:14px 18px}
         <button class="face f2" data-f="2"><i data-i="smile"></i>たのしい</button>
         <button class="face f1" data-f="1"><i data-i="meh"></i>ふつう</button>
       </div>
+      <button class="btn sub-btn" id="btnMore"><i data-i="left"></i>まだ よむ</button>
     </div>
 
     <div class="done" id="done" hidden>
@@ -341,7 +351,7 @@ dialog .btn{min-width:150px;font-size:20px;padding:14px 18px}
   <p>1ぷん いじょう よむと<br>きろく できるよ</p>
   <div class="row">
     <button class="btn" id="dlgQuit">やめる</button>
-    <button class="btn go" id="dlgCont"><i data-i="play"></i>つづける</button>
+    <button class="btn go" id="dlgCont" autofocus><i data-i="play"></i>つづける</button>
   </div>
 </dialog>
 
@@ -354,7 +364,7 @@ dialog .btn{min-width:150px;font-size:20px;padding:14px 18px}
   <div class="del-ic"><i data-i="alert"></i></div>
   <p><b>ほんとうに けす？</b><br>よんだ きろくと バッジが<br>ぜんぶ なくなるよ。<br>もとには もどせないよ。</p>
   <div class="row">
-    <button class="btn stop" id="delYes"><i data-i="trash"></i>けす</button>
+    <button class="btn stop hold" id="delYes"><i data-i="trash"></i><span>けす<small>2びょう ながおし</small></span></button>
     <button class="btn go" id="delNo" autofocus>けさない</button>
   </div>
 </dialog>
@@ -363,7 +373,7 @@ dialog .btn{min-width:150px;font-size:20px;padding:14px 18px}
   <p>まえの つづきが あるよ</p>
   <div class="row">
     <button class="btn" id="resEnd"><i data-i="square"></i>おわる</button>
-    <button class="btn go" id="resGo"><i data-i="play"></i>つづける</button>
+    <button class="btn go" id="resGo" autofocus><i data-i="play"></i>つづける</button>
   </div>
 </dialog>
 
@@ -410,7 +420,9 @@ function load(){
     const d = JSON.parse(localStorage.getItem(KEY));
     if (d && Array.isArray(d.sessions)){
       const b = blank();
-      return { sessions: d.sessions, settings: Object.assign(b.settings, d.settings), current: d.current || null };
+      const sessions = d.sessions.filter(x => x && /^\d{4}-\d{2}-\d{2}$/.test(x.d) && Number.isFinite(x.s) && x.s > 0);
+      const cur = d.current && Number.isFinite(d.current.ms) ? d.current : null;
+      return { sessions, settings: Object.assign(b.settings, d.settings), current: cur };
     }
   }catch(e){}
   return blank();
@@ -547,6 +559,13 @@ function badgeSVG(i, got){
 
 /* ---------- がめん ---------- */
 const $ = id => document.getElementById(id);
+// がめんが かわった すぐあと（0.3びょう）の くりっくは むし（こどもの にどおし で つぎの がめんを おさない）
+let guardUntil = 0;
+const guard = () => { guardUntil = performance.now() + 300; };
+document.addEventListener("click", e => {
+  if (performance.now() < guardUntil){ e.stopPropagation(); e.preventDefault(); }
+}, true);
+const openDlg = id => { $(id).showModal(); guard(); };
 const views = { read:$("v-read"), cal:$("v-cal"), badge:$("v-badge") };
 function showView(v){
   Object.entries(views).forEach(([k,el]) => el.hidden = k !== v);
@@ -559,6 +578,7 @@ document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () =>
 
 const panes = ["idle","running","feel","done"];
 function showPane(p){
+  if ($(p).hidden) guard();
   panes.forEach(k => $(k).hidden = k !== p);
   document.body.classList.toggle("reading", p !== "idle");
 }
@@ -597,32 +617,38 @@ function readSettings(){
 }
 const CONF = readSettings();
 
-/* かんど 1〜5 → なかの すうち（ここは かきかえない） */
+/* かんど 1〜5 → なかの すうち（ここは かきかえない）
+   MIN : 1ますが「うごいた」と みなす かわりかたの さいてい（おおきいほど きびしい）
+   NEED: となりあって うごいた ますが いくつ いれば「ひとの うごき」と みなすか
+   KEEP: 1びょう（5かい）のうち なんかい つづけば「いる」と みなすか */
 const LEVELS = {
-  //    EDGE: りんかくの かわりかたの しきいち / NEED: うごいた ますの かず / KEEP: 1びょうのうち なんかい つづけば「いる」
-  1: { EDGE:40, NEED:4, KEEP:3 },
-  2: { EDGE:32, NEED:3, KEEP:3 },
-  3: { EDGE:26, NEED:2, KEEP:3 },
-  4: { EDGE:20, NEED:2, KEEP:2 },
-  5: { EDGE:15, NEED:1, KEEP:2 }
+  1: { MIN:1.6,  NEED:3, KEEP:3 },
+  2: { MIN:1.3,  NEED:2, KEEP:3 },
+  3: { MIN:1.1,  NEED:2, KEEP:3 },
+  4: { MIN:0.9,  NEED:2, KEEP:2 },
+  5: { MIN:0.75, NEED:1, KEEP:2 }
 };
 const LV = LEVELS[CONF.level];
 const AWAY_MS = CONF.awaySec * 1000;
 
 /* ---------- かめら（うごき けんしゅつ） ----------
-   1. 64×48 の しろくろ に ちぢめ、あかるさを そろえてから「りんかく（えっじ）」を とりだす
-      → へやの あかるさや かげの ぼんやりした へんかに つよい
-   2. 1びょう まえの りんかく と くらべ、8×6 の ますごとに うごいたかを しらべる
-   3. がめんの はし（ひだり・みぎ・うえ）の ますは かぞえない（まど・かーてん たいさく）
-   4. がめんの 7わり いじょうが いっせいに かわったら、ひかりの へんか として むし
-   5. 1びょう（5かい）のうち KEEP かい いじょう うごきが あれば「いる」 → いっしゅんの ひかりは むし */
+   1. 128×96 で とりこみ、2×2 の へいきん で 64×48 に する（ざつおんを へらす）
+   2. あかるさを「たいすう」に して、ぼかした ものを ひく
+      → へやの あかるさ・かげ・けいこうとうの しま など「なめらかな ひかりの へんか」が きえ、
+        かお・かみ・ほん など「くっきりした かたち」だけが のこる
+   3. いまの 2まい と 1びょうまえの 2まい を くらべ、8×6 の ますごとに かわりかたを だす
+   4. がめん ぜんたいの まんなかの かわりかた（ふだんの ゆらぎ）の 2ばい、または MIN より
+      おおきい ますだけ「うごいた」とする
+   5. がめんの はし（ひだり・みぎ・うえ）は かぞえない。がめんの はんぶん いじょうが かわったら ひかり として むし
+   6. うごいた ますが NEED こ いじょう となりあって いる ときだけ「ひとの うごき」
+   7. 1びょう（5かい）のうち KEEP かい いじょう つづけば「いる」 */
 const SW = 64, SH = 48, COLS = 8, ROWS = 6, BW = SW / COLS, BH = SH / ROWS;
-const BLOCK_MIN = 6;            // 1ますの なかで かわった がそが この かず いじょう → その ますは うごいた
+const NOISE_K = 2;              // ふだんの ゆらぎの なんばい から「うごいた」とするか
 const inROI = (c, r) => c >= 1 && c <= COLS - 2 && r >= 1;
-const ROI_COUNT = (COLS - 2) * (ROWS - 1);
 const video = $("video");
-const cv = document.createElement("canvas"); cv.width = SW; cv.height = SH;
+const cv = document.createElement("canvas"); cv.width = SW*2; cv.height = SH*2;
 const cx = cv.getContext("2d", { willReadFrequently: true });
+cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = "high";
 let stream = null, frames = [], hits = [], lastMotion = 0, sampler = null, camGen = 0;
 
 async function startCamera(){
@@ -630,7 +656,7 @@ async function startCamera(){
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return false;
   const gen = ++camGen;
   try{
-    const st = await navigator.mediaDevices.getUserMedia({ video:{ width:{ideal:320}, height:{ideal:240}, facingMode:"user" }, audio:false });
+    const st = await navigator.mediaDevices.getUserMedia({ video:{ width:{ideal:640}, height:{ideal:480}, facingMode:"user" }, audio:false });
     if (gen !== camGen){ st.getTracks().forEach(t => t.stop()); return false; } // とちゅうで とめられた
     stream = st;
     // かめらが ぬかれた とき
@@ -651,68 +677,103 @@ function stopCamera(){
   if (stream) stream.getTracks().forEach(t => t.stop());
   stream = null; video.srcObject = null; frames = []; hits = [];
 }
-function edgeMap(){
-  cx.drawImage(video, 0, 0, SW, SH);
-  const d = cx.getImageData(0, 0, SW, SH).data;
-  const g = new Float32Array(SW*SH);
-  let sum = 0;
-  for (let i=0, j=0; i<d.length; i+=4, j++){ g[j] = d[i]*0.3 + d[i+1]*0.59 + d[i+2]*0.11; sum += g[j]; }
-  const k = sum > 0 ? 128 * g.length / sum : 1;   // あかるさを そろえる
-  const e = new Float32Array(SW*SH);
-  for (let y=0; y<SH-1; y++) for (let x=0; x<SW-1; x++){
-    const i = y*SW + x;
-    e[i] = (Math.abs(g[i+1]-g[i]) + Math.abs(g[i+SW]-g[i])) * k;
+// [1,4,6,4,1] の ぼかし（よこ → たて）
+function blur(src){
+  const k = [1,4,6,4,1], tmp = new Float32Array(SW*SH), out = new Float32Array(SW*SH);
+  const at = (a, x, y) => a[Math.min(SH-1, Math.max(0, y))*SW + Math.min(SW-1, Math.max(0, x))];
+  for (let y=0; y<SH; y++) for (let x=0; x<SW; x++){ let v = 0; for (let j=-2; j<=2; j++) v += k[j+2]*at(src, x+j, y); tmp[y*SW+x] = v/16; }
+  for (let y=0; y<SH; y++) for (let x=0; x<SW; x++){ let v = 0; for (let j=-2; j<=2; j++) v += k[j+2]*at(tmp, x, y+j); out[y*SW+x] = v/16; }
+  return out;
+}
+// かたち だけを とりだした がぞう
+function shapeMap(){
+  cx.drawImage(video, 0, 0, SW*2, SH*2);
+  const d = cx.getImageData(0, 0, SW*2, SH*2).data, W2 = SW*2;
+  const L = new Float32Array(SW*SH);
+  for (let y=0; y<SH; y++) for (let x=0; x<SW; x++){
+    let v = 0;
+    for (const [dx,dy] of [[0,0],[1,0],[0,1],[1,1]]){
+      const i = ((2*y+dy)*W2 + 2*x+dx)*4;
+      v += d[i]*0.3 + d[i+1]*0.59 + d[i+2]*0.11;
+    }
+    L[y*SW+x] = 32 * Math.log(v/4 + 16);
   }
-  return e;
+  const b = blur(blur(L));
+  for (let i=0; i<L.length; i++) L[i] -= b[i];
+  return L;
+}
+// となりあって うごいた ます（はしを のぞく）の いちばん おおきい かたまり
+function biggestCluster(moved){
+  const seen = new Uint8Array(COLS*ROWS); let best = 0;
+  for (let b0=0; b0<COLS*ROWS; b0++){
+    if (!moved[b0] || seen[b0] || !inROI(b0 % COLS, (b0/COLS)|0)) continue;
+    const st = [b0]; seen[b0] = 1; let n = 0;
+    while (st.length){
+      const b = st.pop(), c = b % COLS, r = (b/COLS)|0; n++;
+      for (const [dc,dr] of [[1,0],[-1,0],[0,1],[0,-1]]){
+        const c2 = c+dc, r2 = r+dr, b2 = r2*COLS + c2;
+        if (c2>=0 && c2<COLS && r2>=0 && r2<ROWS && moved[b2] && !seen[b2] && inROI(c2, r2)){ seen[b2] = 1; st.push(b2); }
+      }
+    }
+    best = Math.max(best, n);
+  }
+  return best;
 }
 function sample(){
   if (!stream || video.readyState < 2 || mode !== "reading") return;
-  const e = edgeMap();
-  frames.push(e);
-  if (frames.length > 6) frames.shift();
-  if (frames.length < 6) return;
-  const a = frames[0];                     // 1びょう まえ
-  const cnt = new Uint8Array(COLS*ROWS);
+  frames.push(shapeMap());
+  if (frames.length > 7) frames.shift();
+  if (frames.length < 7) return;
+  const [r0, r1, , , , c0, c1] = frames;   // 1びょうまえの 2まい と いまの 2まい
+  const D = new Float32Array(COLS*ROWS);
   for (let y=0; y<SH; y++) for (let x=0; x<SW; x++){
     const i = y*SW + x;
-    if (Math.abs(e[i]-a[i]) > LV.EDGE) cnt[((y/BH)|0)*COLS + ((x/BW)|0)]++;
+    D[((y/BH)|0)*COLS + ((x/BW)|0)] += Math.abs((c0[i]+c1[i]) - (r0[i]+r1[i])) / 2;
   }
-  let all = 0, roi = 0;
-  const moved = cnt.map(n => n >= BLOCK_MIN ? 1 : 0);
-  moved.forEach((m,b) => { if (m){ all++; if (inROI(b % COLS, (b / COLS)|0)) roi++; } });
-  const light = all >= COLS*ROWS*0.7;      // ぜんたいが いっせいに かわった → ひかり
-  const hit = !light && roi >= LV.NEED;
-  hits.push(hit);
+  for (let b=0; b<D.length; b++) D[b] /= BW*BH;
+  const med = Array.from(D).sort((a,b) => a-b)[D.length >> 1];
+  const th = Math.max(LV.MIN, NOISE_K * med);
+  const moved = Array.from(D, v => v > th ? 1 : 0);
+  const light = moved.reduce((a,v) => a+v, 0) >= COLS*ROWS*0.5;
+  const size = light ? 0 : biggestCluster(moved);
+  hits.push(size >= LV.NEED);
   if (hits.length > 5) hits.shift();
   if (hits.filter(Boolean).length >= LV.KEEP) lastMotion = Date.now();
-  if (CONF.debug) drawMeter(roi, moved, light);
+  if (CONF.debug) drawMeter(size, moved, light);
 }
 
 /* しらべる表示（先生の調整用） */
 const ovCtx = $("camOv").getContext("2d");
-function drawMeter(roi, moved, light){
+function drawMeter(size, moved, light){
   ovCtx.clearRect(0, 0, COLS, ROWS);
   moved.forEach((m,b) => { if (m){ ovCtx.fillStyle = inROI(b % COLS, (b / COLS)|0) ? "#ff3b30" : "#9aa3a0"; ovCtx.fillRect(b % COLS, (b / COLS)|0, 1, 1); } });
-  $("meterFill").style.width = Math.min(100, roi / ROI_COUNT * 100 * 3) + "%";
-  $("meterLine").style.left = Math.min(100, LV.NEED / ROI_COUNT * 100 * 3) + "%";
+  $("meterFill").style.width = Math.min(100, size / 8 * 100) + "%";
+  $("meterLine").style.left = Math.min(100, LV.NEED / 8 * 100) + "%";
   const left = Math.max(0, Math.ceil((AWAY_MS - (Date.now() - lastMotion)) / 1000));
   $("meterText").textContent = light ? "ひかりの へんかを むししたよ"
-    : `うごき ${roi}／ひつよう ${LV.NEED} ・ かんど ${CONF.level} ・ とまるまで ${left}びょう`;
+    : `うごき ${size}／ひつよう ${LV.NEED} ・ かんど ${CONF.level} ・ とまるまで ${left}びょう`;
 }
 
 /* ---------- けいそく ---------- */
 let mode = "idle";        // idle / reading / paused / feel / done
 let elapsed = 0;          // ミリ秒
-let runGen = 0, camOn = false, present = true, preparing = false, lastTick = 0, lastSave = 0, wakeLock = null;
+let runGen = 0, camOn = false, camNotice = false, present = true, preparing = false, lastTick = 0, lastSave = 0, wakeLock = null;
+const LIMIT = 10 * 60 * 1000;   // 10ぷん たいまー
+let runMode = "free";           // free / t10
 
 async function keepAwake(on){
   try{
-    if (on && "wakeLock" in navigator && !wakeLock) wakeLock = await navigator.wakeLock.request("screen");
+    if (on && "wakeLock" in navigator && !wakeLock){
+      const w = await navigator.wakeLock.request("screen");
+      if (mode === "reading") wakeLock = w; else w.release();   // まっている あいだに とめられた
+    }
     if (!on && wakeLock){ await wakeLock.release(); wakeLock = null; }
   }catch(e){ wakeLock = null; }
 }
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && mode === "reading") { wakeLock = null; keepAwake(true); }
+  if (document.visibilityState !== "visible") return;
+  if (mode === "reading"){ wakeLock = null; keepAwake(true); }
+  if (mode === "idle") renderIdle();   // よるを またいだ とき
 });
 
 async function beginReading(){
@@ -734,10 +795,6 @@ async function beginReading(){
   keepAwake(true);
   renderRun();
 }
-let camNotice = false;
-const LIMIT = 10 * 60 * 1000;   // 10ぷん たいまー
-let runMode = "free";           // free / t10
-
 $("btnStart").addEventListener("click", () => {
   elapsed = 0; camNotice = false; runMode = db.settings.mode || "free";
   beginReading();
@@ -755,9 +812,11 @@ $("btnEnd").addEventListener("click", finish);
 function finish(){
   mode = "paused"; preparing = false; stopCamera(); camOn = false; keepAwake(false); renderRun();
   if (elapsed < 60000){
-    $("dlgShort").showModal();
+    openDlg("dlgShort");
   } else {
-    $("ringMsg").hidden = !(runMode === "t10" && elapsed >= LIMIT);
+    const timeUp = runMode === "t10" && elapsed >= LIMIT;
+    $("ringMsg").hidden = !timeUp;
+    $("btnMore").hidden = timeUp;   // 10ぷん たったら もどらない
     mode = "feel"; showPane("feel");
   }
 }
@@ -790,6 +849,7 @@ document.querySelectorAll(".face").forEach(b => b.addEventListener("click", () =
   chime(!!got);
 }));
 $("btnBack").addEventListener("click", reset);
+$("btnMore").addEventListener("click", beginReading);   // まちがえて「おわる」を おした とき
 
 function persistCurrent(){
   db.current = { d: (db.current && db.current.d) || dateKey(), ms: Math.round(elapsed), rm: runMode };
@@ -918,14 +978,25 @@ function renderCal(){
   $("btnDelAll").disabled = db.sessions.length === 0;
   renderDetail();
 }
-$("btnDelAll").addEventListener("click", () => $("dlgDel").showModal());
+$("btnDelAll").addEventListener("click", () => openDlg("dlgDel"));
 $("delNo").addEventListener("click", () => $("dlgDel").close());
-$("delYes").addEventListener("click", () => {
-  db.sessions = []; db.current = null; save();
-  $("dlgDel").close();
-  selDay = dateKey(); renderCal(); renderIdle();
-  toast("きろくを けしたよ");
+// 2びょう おしつづけた ときだけ けす（こどもの おしまちがい たいさく）
+let holdTimer = null;
+const delBtn = $("delYes");
+const holdEnd = () => { clearTimeout(holdTimer); holdTimer = null; delBtn.classList.remove("holding"); };
+delBtn.addEventListener("pointerdown", e => {
+  e.preventDefault(); delBtn.classList.add("holding");
+  holdTimer = setTimeout(() => {
+    holdEnd();
+    db.sessions = []; db.current = null; save();
+    $("dlgDel").close();
+    selDay = dateKey(); renderCal(); renderIdle();
+    toast("きろくを けしたよ");
+  }, 2000);
 });
+["pointerup","pointerleave","pointercancel"].forEach(t => delBtn.addEventListener(t, holdEnd));
+delBtn.addEventListener("contextmenu", e => e.preventDefault());
+$("dlgDel").addEventListener("close", holdEnd);
 function toast(text){
   const t = document.createElement("div"); t.className = "toast"; t.textContent = text;
   document.body.appendChild(t); setTimeout(() => t.remove(), 2200);
@@ -933,6 +1004,7 @@ function toast(text){
 $("calGrid").addEventListener("click", e => {
   const b = e.target.closest("button.day"); if (!b) return;
   selDay = b.dataset.k; renderCal();
+  $("detail").scrollIntoView({ behavior:"smooth", block:"nearest" });
 });
 function renderDetail(){
   const [, mo, da] = selDay.split("-").map(Number);
@@ -972,7 +1044,7 @@ function openBadge(i){
   $("dlgBadgeBody").innerHTML = `<div class="big-art${got?" pop":""}">${badgeSVG(i,got)}</div>`
     + (got ? `<p class="dl-name">${b.name}</p><p class="dl-sub">${timeText(b.m)} よんで もらったよ</p>`
            : `<p class="dl-name">？？？</p><p class="dl-sub">あと ${timeText(b.m-tm)} よむと もらえるよ</p>`);
-  $("dlgBadge").showModal();
+  openDlg("dlgBadge");
 }
 $("dlgBadgeClose").addEventListener("click", () => $("dlgBadge").close());
 
@@ -987,7 +1059,7 @@ showPane("idle");
 if (db.current && db.current.ms > 0){
   elapsed = db.current.ms; runMode = db.current.rm || "free";
   mode = "paused"; showPane("running"); renderRun();
-  $("dlgResume").showModal();
+  openDlg("dlgResume");
 }
 window.addEventListener("pagehide", () => { if (["reading","paused","feel"].includes(mode)) persistCurrent(); });
 })();
