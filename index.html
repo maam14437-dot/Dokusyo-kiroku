@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- 外部への通信をすべて禁止（記録・映像が端末の外へ出ないようにする） -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; media-src mediastream: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#f6f4ef">
+<title>どくしょ きろく</title>
+<!--
+  どくしょ きろく
+  - 記録は この端末の localStorage にだけ保存します。
+  - カメラ映像は保存・送信せず、動きの有無の判定にだけ使います。
+  - アイコン: Lucide (https://lucide.dev) ISC License を SVG で埋め込み
+-->
+<style>
+:root{
+  --bg:#f6f4ef; --card:#ffffff; --ink:#1f2a2e; --sub:#5d686c; --line:#e2ded5;
+  --accent:#2e7d67; --accent-dark:#1f5c4b; --accent-weak:#e4f1ec;
+  --stop:#c8613f; --stop-dark:#9c4528; --away:#a3a9a7;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  font-family:"BIZ UDPGothic","BIZ UDGothic","Hiragino Sans","Hiragino Kaku Gothic ProN","Meiryo",sans-serif;
+  background:var(--bg); color:var(--ink); min-height:100vh;
+  -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none;
+}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+[hidden]{display:none!important}
+svg.ic{width:1em;height:1em;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+
+/* ヘッダー */
+.top{display:flex;align-items:center;gap:10px;max-width:760px;margin:0 auto;padding:16px 20px 4px;font-weight:700;font-size:19px}
+.top .ic{font-size:26px;color:var(--accent)}
+
+main{max-width:760px;margin:0 auto;padding:8px 20px 120px}
+h2{font-size:24px;margin:0;text-align:center}
+
+/* 下のタブ */
+.tabs{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);
+  display:flex;justify-content:center;gap:8px;padding:8px 8px calc(8px + env(safe-area-inset-bottom));z-index:5}
+.tab{flex:0 1 170px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 6px;border:0;background:none;
+  font-size:16px;color:var(--sub);border-radius:14px}
+.tab .ic{font-size:30px}
+.tab[aria-selected="true"]{color:var(--accent);background:var(--accent-weak);font-weight:700}
+body.reading .tabs{display:none}
+
+/* よむ：まえ */
+.idle{display:flex;flex-direction:column;align-items:center;gap:26px;padding-top:20px}
+.today{font-size:20px;margin:0;color:var(--sub)}
+.today b{font-size:36px;color:var(--ink);margin:0 2px 0 6px}
+.start{width:220px;height:220px;border-radius:50%;border:0;background:var(--accent);color:#fff;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;
+  font-size:23px;font-weight:700;box-shadow:0 7px 0 var(--accent-dark);transition:transform .08s,box-shadow .08s}
+.start:active{transform:translateY(5px);box-shadow:0 2px 0 var(--accent-dark)}
+.start .ic{font-size:76px;margin-left:10px}
+.toggle{display:flex;align-items:center;gap:12px;padding:12px 14px 12px 18px;border:2px solid var(--line);background:#fff;border-radius:999px;font-size:18px}
+.toggle .ic{font-size:26px;color:var(--sub)}
+.toggle[aria-pressed="true"] .ic{color:var(--accent)}
+.sw{width:52px;height:30px;border-radius:999px;background:#cdd2d0;position:relative;transition:background .2s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .2s}
+.toggle[aria-pressed="true"] .sw{background:var(--accent)}
+.toggle[aria-pressed="true"] .sw::after{transform:translateX(22px)}
+.note{display:flex;align-items:center;gap:6px;font-size:15px;color:var(--sub);margin:-14px 0 0}
+.note .ic{font-size:18px}
+
+.modes{display:flex;gap:6px;padding:6px;background:#e9e6df;border-radius:18px;margin-bottom:-6px}
+.mode{display:flex;align-items:center;gap:8px;padding:12px 22px;border:0;border-radius:13px;background:none;font-size:19px;font-weight:700;color:var(--sub)}
+.mode .ic{font-size:24px}
+.mode[aria-checked="true"]{background:#fff;color:var(--accent);box-shadow:0 2px 0 var(--line)}
+.tlabel{display:flex;align-items:center;gap:6px;margin:4px 0 -14px;font-size:20px;font-weight:700;color:var(--accent)}
+.tlabel .ic{font-size:24px}
+.tbar{width:min(420px,90%);height:14px}
+.tbar i{width:0;transition:width .25s linear}
+.ring-msg{display:flex;align-items:center;gap:10px;margin:0;padding:12px 22px;border-radius:999px;background:var(--accent-weak);color:var(--accent-dark);font-size:22px;font-weight:700}
+.ring-msg .ic{font-size:28px;animation:shake .5s ease-in-out 4}
+@keyframes shake{0%,100%{transform:rotate(0)}25%{transform:rotate(-18deg)}75%{transform:rotate(18deg)}}
+
+/* よむ：よんでいる */
+.running{display:flex;flex-direction:column;align-items:center;gap:18px;padding-top:6px}
+.cam{position:relative;width:200px;aspect-ratio:4/3;border-radius:16px;overflow:hidden;background:#dfe3e1;display:grid;place-items:center}
+.cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.cam .camoff{font-size:44px;color:#9aa3a0}
+.chip{position:absolute;left:8px;bottom:8px;display:flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;
+  font-size:14px;font-weight:700;background:var(--accent);color:#fff}
+.chip .ic{font-size:16px}
+.chip.away{background:#6f7775}
+.timer{display:flex;align-items:baseline;font-variant-numeric:tabular-nums;margin-top:6px}
+.timer .num{font-size:104px;font-weight:700;line-height:1;letter-spacing:-.02em}
+.timer small{font-size:30px;color:var(--sub);margin:0 18px 0 6px}
+.timer small:last-child{margin-right:0}
+.timer.off .num{color:var(--away)}
+.state{display:flex;align-items:center;gap:8px;font-size:21px;margin:0;min-height:1.6em;text-align:center}
+.state .ic{font-size:26px}
+.state.away{color:var(--stop)}
+.row{display:flex;gap:16px;flex-wrap:wrap;justify-content:center;margin-top:6px}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;min-width:180px;padding:18px 24px;border-radius:18px;
+  border:2px solid var(--line);background:#fff;font-size:23px;font-weight:700;box-shadow:0 4px 0 var(--line);transition:transform .08s,box-shadow .08s}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--line)}
+.btn .ic{font-size:30px}
+.btn.stop{background:var(--stop);border-color:var(--stop);color:#fff;box-shadow:0 4px 0 var(--stop-dark)}
+.btn.go{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:0 4px 0 var(--accent-dark)}
+svg.ic.solid{fill:currentColor}
+
+/* かんそう */
+.feel{display:flex;flex-direction:column;align-items:center;gap:26px;padding-top:30px}
+.faces{display:flex;gap:16px;flex-wrap:wrap;justify-content:center}
+.face{width:176px;padding:24px 10px 20px;border-radius:22px;border:2px solid var(--line);background:#fff;
+  display:flex;flex-direction:column;align-items:center;gap:14px;font-size:19px;font-weight:700;box-shadow:0 4px 0 var(--line)}
+.face:active{transform:translateY(3px);box-shadow:0 1px 0 var(--line)}
+.face .ic{font-size:84px;stroke-width:1.6}
+.f3 .ic{color:#e08a2c}.f2 .ic{color:var(--accent)}.f1 .ic{color:#6b7a80}
+
+/* おわり */
+.done{display:flex;flex-direction:column;align-items:center;gap:18px;padding-top:30px;text-align:center}
+.done .big{width:110px;height:110px;border-radius:50%;background:var(--accent-weak);color:var(--accent);display:grid;place-items:center;font-size:62px}
+.done p{margin:0;font-size:22px}
+.done p b{font-size:44px;margin:0 2px}
+
+/* カード */
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px 20px}
+.stats{display:flex;gap:12px}
+.stat{flex:1;display:flex;flex-direction:column;gap:6px}
+.stat .lb{font-size:16px;color:var(--sub);display:flex;align-items:center;gap:6px}
+.stat .lb .ic{font-size:20px}
+.stat .v{font-size:20px}
+.stat .v b{font-size:34px;margin-right:2px}
+
+/* きろく（カレンダー） */
+.cal-head{display:flex;align-items:center;justify-content:space-between;margin:20px 0 12px}
+.icon-btn{width:54px;height:54px;border-radius:14px;border:2px solid var(--line);background:#fff;display:grid;place-items:center;font-size:28px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.wd{text-align:center;font-size:15px;color:var(--sub);padding:2px 0 4px}
+.wd.sun{color:#b5523a}.wd.sat{color:#3f6f9c}
+.day{aspect-ratio:6/5;min-height:58px;border:1px solid var(--line);background:#fff;border-radius:12px;padding:5px 2px;
+  display:flex;flex-direction:column;align-items:center;gap:2px;font-size:16px}
+.day.empty{visibility:hidden}
+.day.has{background:var(--accent-weak);border-color:#bddfd2}
+.day .stamp{font-size:22px;color:var(--accent)}
+.day .m{font-size:12px;font-weight:700;color:var(--accent-dark);white-space:nowrap}
+.day.today{box-shadow:inset 0 0 0 2px var(--accent)}
+.day.sel{border:2px solid var(--ink)}
+.detail{margin-top:14px}
+.detail h3{margin:0 0 10px;font-size:19px}
+.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.list li{display:flex;align-items:center;gap:12px;font-size:19px;padding:6px 0;border-bottom:1px solid var(--line)}
+.list li:last-child{border-bottom:0}
+.list .ic{font-size:30px}
+.list .n{color:var(--sub);font-size:16px;width:4.5em}
+.empty-msg{color:var(--sub);font-size:17px;margin:0}
+
+/* バッジ */
+.bsvg{display:block;width:100%;height:auto}
+.next{display:flex;align-items:center;gap:18px}
+.nb-art{width:96px;flex:none}
+.nb-txt{flex:1}
+.nb-txt p{margin:0 0 10px;font-size:20px}
+.nb-txt p b{font-size:30px;margin:0 2px}
+.nb-lb{font-size:16px!important;color:var(--sub);margin-bottom:4px!important}
+.bar{height:18px;border-radius:999px;background:#e6e8e7;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:999px;transition:width .4s}
+.have{display:flex;justify-content:space-between;align-items:baseline;margin:22px 4px 10px;font-size:17px;color:var(--sub)}
+.have b{font-size:26px;color:var(--ink);margin-right:4px}
+.bgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px}
+.badge{background:#fff;border:1px solid var(--line);border-radius:18px;padding:12px 10px 14px;display:flex;flex-direction:column;align-items:center;gap:2px;box-shadow:0 3px 0 var(--line)}
+.badge:active{transform:translateY(2px);box-shadow:0 1px 0 var(--line)}
+.badge .bsvg{width:104px}
+.badge .bn{font-size:18px;font-weight:700;margin-top:4px}
+.badge .bt{font-size:14px;color:var(--sub)}
+.badge.lock .bn{color:#a8aead;letter-spacing:.1em}
+/* もらった とき */
+.newbadge{display:flex;flex-direction:column;align-items:center;gap:4px}
+.reveal{position:relative;width:170px;height:170px;margin:30px 0 14px}
+.reveal .bsvg{position:relative;width:170px;animation:pop .7s cubic-bezier(.2,1.4,.4,1) both}
+.glow{position:absolute;inset:-34px;border-radius:50%;
+  background:repeating-conic-gradient(#f8df91 0 9deg,transparent 9deg 18deg);
+  -webkit-mask:radial-gradient(circle,#000 35%,transparent 70%);mask:radial-gradient(circle,#000 35%,transparent 70%);
+  animation:spin 14s linear infinite, fade .8s ease both}
+.nb-name{font-size:30px!important;font-weight:700}
+.newbadge .nb-lb{margin:0!important}
+@keyframes pop{0%{transform:scale(.2) rotate(-20deg);opacity:0}100%{transform:scale(1) rotate(0);opacity:1}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.dlg-badge .big-art{width:220px;margin:0 auto 8px}
+.dlg-badge .big-art.pop .bsvg{animation:pop .5s cubic-bezier(.2,1.4,.4,1) both}
+.dl-name{font-size:28px!important;font-weight:700;margin:0 0 4px!important}
+.dl-sub{font-size:18px!important;color:var(--sub);margin:0 0 20px!important}
+
+/* ぜんぶ けす */
+.danger-zone{display:flex;justify-content:center;margin-top:36px}
+.btn-del{display:flex;align-items:center;gap:8px;padding:12px 20px;border:2px solid #e8cfc6;border-radius:14px;background:#fff;color:var(--stop);font-size:17px;font-weight:700}
+.btn-del .ic{font-size:22px}
+.btn-del:disabled{opacity:.4;cursor:default}
+.dlg-del .del-ic{width:72px;height:72px;margin:0 auto 14px;border-radius:50%;background:#fbe9e3;color:var(--stop);display:grid;place-items:center;font-size:40px}
+.dlg-del p b{font-size:26px;display:inline-block;margin-bottom:6px}
+.toast{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 22px;border-radius:999px;font-size:18px;font-weight:700;z-index:20}
+
+/* ダイアログ */
+dialog{border:0;border-radius:22px;padding:28px 24px 22px;max-width:420px;width:calc(100% - 40px);text-align:center;color:var(--ink)}
+dialog::backdrop{background:rgba(31,42,46,.45)}
+dialog p{font-size:21px;margin:0 0 22px;line-height:1.6}
+dialog .row{margin:0}
+dialog .btn{min-width:150px;font-size:20px;padding:14px 18px}
+
+@media (max-height:700px){
+  .start{width:180px;height:180px}.start .ic{font-size:60px}
+  .timer .num{font-size:84px}
+  .cam{width:160px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="top"><i data-i="bookOpen"></i>どくしょ きろく</header>
+
+<main>
+  <!-- よむ -->
+  <section id="v-read">
+    <div class="idle" id="idle">
+      <p class="today">きょう<b id="todayNum">0</b><span id="todayUnit">ふん</span> よんだよ</p>
+      <div class="modes" role="radiogroup" aria-label="はかりかた">
+        <button class="mode" role="radio" data-m="free"><i data-i="infinity"></i>じゆうに</button>
+        <button class="mode" role="radio" data-m="t10"><i data-i="timer"></i>10ぷん</button>
+      </div>
+      <button class="start" id="btnStart" aria-label="よみはじめる"><i data-i="play"></i>よみはじめる</button>
+      <button class="toggle" id="btnCam" aria-pressed="true"><i data-i="camera"></i>かめらで みまもる<span class="sw"></span></button>
+      <p class="note" id="camNote"><i data-i="shield"></i>えいぞうは どこにも おくらないよ</p>
+    </div>
+
+    <div class="running" id="running" hidden>
+      <div class="cam" id="camBox">
+        <video id="video" playsinline muted></video>
+        <span class="camoff" id="camOff" hidden><i data-i="cameraOff"></i></span>
+        <span class="chip" id="chip" hidden></span>
+      </div>
+      <p class="tlabel" id="tLabel" hidden><i data-i="timer"></i>のこり</p>
+      <div class="timer" id="timer"><span class="num" id="tMin">0</span><small id="tMinU">ふん</small><span class="num" id="tSec">00</span><small>びょう</small></div>
+      <div class="bar tbar" id="tBar" hidden><i id="tBarFill"></i></div>
+      <p class="state" id="stateMsg"></p>
+      <div class="row">
+        <button class="btn" id="btnPause"></button>
+        <button class="btn stop" id="btnEnd"><i data-i="square"></i>おわる</button>
+      </div>
+    </div>
+
+    <div class="feel" id="feel" hidden>
+      <p class="ring-msg" id="ringMsg" hidden><i data-i="bell"></i>10ぷん よめたね！</p>
+      <h2>どうだった？</h2>
+      <div class="faces">
+        <button class="face f3" data-f="3"><i data-i="laugh"></i>とても たのしい</button>
+        <button class="face f2" data-f="2"><i data-i="smile"></i>たのしい</button>
+        <button class="face f1" data-f="1"><i data-i="meh"></i>ふつう</button>
+      </div>
+    </div>
+
+    <div class="done" id="done" hidden>
+      <div class="big" id="doneCheck"><i data-i="check"></i></div>
+      <h2>よく がんばったね</h2>
+      <p id="doneTime"></p>
+      <div class="newbadge" id="doneBadge" hidden></div>
+      <div class="row"><button class="btn go" id="btnBack"><i data-i="house"></i>もどる</button></div>
+    </div>
+  </section>
+
+  <!-- きろく -->
+  <section id="v-cal" hidden>
+    <div class="card stats">
+      <div class="stat"><span class="lb"><i data-i="clock"></i>ぜんぶで</span><span class="v" id="sumTotal"></span></div>
+      <div class="stat"><span class="lb"><i data-i="bookOpen"></i>よんだ かず</span><span class="v" id="sumCount"></span></div>
+    </div>
+    <div class="cal-head">
+      <button class="icon-btn" id="prevM" aria-label="まえの つき"><i data-i="left"></i></button>
+      <h2 id="calTitle"></h2>
+      <button class="icon-btn" id="nextM" aria-label="つぎの つき"><i data-i="right"></i></button>
+    </div>
+    <div class="grid" id="calGrid"></div>
+    <div class="card detail" id="detail"></div>
+    <div class="danger-zone"><button class="btn-del" id="btnDelAll"><i data-i="trash"></i>きろくを ぜんぶ けす</button></div>
+  </section>
+
+  <!-- バッジ -->
+  <section id="v-badge" hidden>
+    <div class="card next" id="nextBox"></div>
+    <p class="have" id="haveCount"></p>
+    <div class="bgrid" id="badgeGrid"></div>
+  </section>
+</main>
+
+<nav class="tabs" role="tablist">
+  <button class="tab" role="tab" data-v="read" aria-selected="true"><i data-i="bookOpen"></i>よむ</button>
+  <button class="tab" role="tab" data-v="cal" aria-selected="false"><i data-i="calendar"></i>きろく</button>
+  <button class="tab" role="tab" data-v="badge" aria-selected="false"><i data-i="award"></i>バッジ</button>
+</nav>
+
+<dialog id="dlgShort">
+  <p>1ぷん いじょう よむと<br>きろく できるよ</p>
+  <div class="row">
+    <button class="btn" id="dlgQuit">やめる</button>
+    <button class="btn go" id="dlgCont"><i data-i="play"></i>つづける</button>
+  </div>
+</dialog>
+
+<dialog id="dlgBadge" class="dlg-badge">
+  <div id="dlgBadgeBody"></div>
+  <div class="row"><button class="btn go" id="dlgBadgeClose"><i data-i="check"></i>とじる</button></div>
+</dialog>
+
+<dialog id="dlgDel" class="dlg-del">
+  <div class="del-ic"><i data-i="alert"></i></div>
+  <p><b>ほんとうに けす？</b><br>よんだ きろくと バッジが<br>ぜんぶ なくなるよ。<br>もとには もどせないよ。</p>
+  <div class="row">
+    <button class="btn stop" id="delYes"><i data-i="trash"></i>けす</button>
+    <button class="btn go" id="delNo" autofocus>けさない</button>
+  </div>
+</dialog>
+
+<dialog id="dlgResume">
+  <p>まえの つづきが あるよ</p>
+  <div class="row">
+    <button class="btn" id="resEnd"><i data-i="square"></i>おわる</button>
+    <button class="btn go" id="resGo"><i data-i="play"></i>つづける</button>
+  </div>
+</dialog>
+
+<script>
+(() => {
+"use strict";
+
+/* ---------- アイコン（Lucide, ISC License） ---------- */
+const ICONS = {
+  bookOpen:'<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
+  play:'<polygon points="6 3 20 12 6 21 6 3"/>',
+  pause:'<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>',
+  square:'<rect width="16" height="16" x="4" y="4" rx="2"/>',
+  camera:'<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+  cameraOff:'<line x1="2" x2="22" y1="2" y2="22"/><path d="M7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16"/><path d="M9.5 4h5L17 7h3a2 2 0 0 1 2 2v7.5"/><path d="M14.121 15.121A3 3 0 1 1 9.88 10.88"/>',
+  shield:'<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+  calendar:'<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
+  award:'<path d="m15.477 12.89 1.515 8.526a.5.5 0 0 1-.81.47l-3.58-2.687a1 1 0 0 0-1.197 0l-3.586 2.686a.5.5 0 0 1-.81-.469l1.514-8.526"/><circle cx="12" cy="8" r="6"/>',
+  house:'<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  check:'<path d="M20 6 9 17l-5-5"/>',
+  trash:'<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
+  alert:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  timer:'<line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/>',
+  infinity:'<path d="M6 16c5 0 7-8 12-8a4 4 0 0 1 0 8c-5 0-7-8-12-8a4 4 0 1 0 0 8"/>',
+  bell:'<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
+  clock:'<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+  left:'<path d="m15 18-6-6 6-6"/>',
+  right:'<path d="m9 18 6-6-6-6"/>',
+  user:'<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  userX:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="17" x2="22" y1="8" y2="13"/><line x1="22" x2="17" y1="8" y2="13"/>',
+  laugh:'<circle cx="12" cy="12" r="10"/><path d="M18 13a6 6 0 0 1-6 5 6 6 0 0 1-6-5h12Z"/><line x1="9" x2="9.01" y1="9" y2="9"/><line x1="15" x2="15.01" y1="9" y2="9"/>',
+  smile:'<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" x2="9.01" y1="9" y2="9"/><line x1="15" x2="15.01" y1="9" y2="9"/>',
+  meh:'<circle cx="12" cy="12" r="10"/><line x1="8" x2="16" y1="15" y2="15"/><line x1="9" x2="9.01" y1="9" y2="9"/><line x1="15" x2="15.01" y1="9" y2="9"/>'
+};
+const SOLID = new Set(["play","pause","square"]);
+const icon = n => `<svg class="ic${SOLID.has(n)?" solid":""}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]||""}</svg>`;
+const paintIcons = () => document.querySelectorAll("i[data-i]").forEach(el => { el.outerHTML = icon(el.dataset.i); });
+
+/* ---------- ほぞん（この端末だけ） ---------- */
+const KEY = "dokusho-kiroku-v1";
+const blank = () => ({ sessions: [], settings: { camera: true }, current: null });
+function load(){
+  try{
+    const d = JSON.parse(localStorage.getItem(KEY));
+    if (d && Array.isArray(d.sessions)){
+      const b = blank();
+      return { sessions: d.sessions, settings: Object.assign(b.settings, d.settings), current: d.current || null };
+    }
+  }catch(e){}
+  return blank();
+}
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(db)); }catch(e){} }
+let db = load();
+
+/* ---------- ことば ---------- */
+const pad = n => String(n).padStart(2,"0");
+const dateKey = (d=new Date()) => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+// 1,3,4,6,8,10 → ぷん / 2,5,7,9 → ふん
+const funit = n => n === 0 ? "ふん" : ([1,3,4,6,8,0].includes(n % 10) ? "ぷん" : "ふん");
+function timeHTML(min){
+  const h = Math.floor(min/60), m = min % 60;
+  let s = "";
+  if (h) s += `<b>${h}</b>じかん `;
+  if (m || !h) s += `<b>${m}</b>${funit(m)}`;
+  return s.trim();
+}
+const timeText = min => timeHTML(min).replace(/<\/?b>/g,"");
+
+/* ---------- バッジ（ほんを よむと たねが そだつ） ---------- */
+const BADGES = [
+  { m:10,   name:"たね" },
+  { m:30,   name:"めばえ" },
+  { m:60,   name:"ふたば" },
+  { m:180,  name:"つぼみ" },
+  { m:300,  name:"はな" },
+  { m:600,  name:"き" },
+  { m:1200, name:"りんごのき" },
+  { m:1800, name:"もり" },
+  { m:3000, name:"にじ" },
+  { m:6000, name:"どくしょおう" }
+];
+const totalMin = () => Math.floor(db.sessions.reduce((a,s)=>a+s.s,0) / 60);
+
+/* バッジの え（SVG）。ちゅうしん (0,0)、まるの はんけい 34 */
+const sparkle = (x,y,s,c="#f4c542") => `<path d="M${x} ${y-s}Q${x} ${y} ${x+s} ${y}Q${x} ${y} ${x} ${y+s}Q${x} ${y} ${x-s} ${y}Q${x} ${y} ${x} ${y-s}Z" fill="${c}"/>`;
+const GRASS = `<ellipse cx="0" cy="33" rx="46" ry="21" fill="#8cc265"/><ellipse cx="-12" cy="16" rx="14" ry="3" fill="#a3d27a"/>`;
+const SOIL = `<ellipse cx="0" cy="14" rx="15" ry="6" fill="#9a6a45"/><ellipse cx="-4" cy="12" rx="6" ry="1.6" fill="#b4825b"/>`;
+const stem = (y1,y2) => `<path d="M0 ${y1}L0 ${y2}" stroke="#4f9a4a" stroke-width="3.6" stroke-linecap="round"/>`;
+const sideLeaves = y => `<path d="M0 ${y}Q-8 ${y-10} -18 ${y-6}Q-10 ${y+4} 0 ${y}Z" fill="#6bb45a"/><path d="M0 ${y}Q8 ${y-10} 18 ${y-6}Q10 ${y+4} 0 ${y}Z" fill="#5aa64f"/>`;
+const canopy = `<path d="M-4.5 18L-3 -2L3 -2L4.5 18Z" fill="#8b5e3c"/><path d="M-3 6L-9 0M3 2L8 -3" stroke="#8b5e3c" stroke-width="2.4" stroke-linecap="round"/>
+  <circle cx="-12" cy="-5" r="10" fill="#4f9a4a"/><circle cx="12" cy="-5" r="10" fill="#4f9a4a"/><circle cx="0" cy="-3" r="11" fill="#4f9a4a"/><circle cx="0" cy="-15" r="13" fill="#5aa64f"/>
+  <circle cx="-5" cy="-19" r="5" fill="#76bd63"/><circle cx="-14" cy="-8" r="3.5" fill="#76bd63"/>`;
+const pine = (x,y,s,c) => `<rect x="${x-1.6}" y="${y-4}" width="3.2" height="7" fill="#8b5e3c"/>
+  <path d="M${x-12*s} ${y-3}L${x} ${y-19*s}L${x+12*s} ${y-3}Z" fill="${c}"/><path d="M${x-9*s} ${y-13*s}L${x} ${y-29*s}L${x+9*s} ${y-13*s}Z" fill="${c}"/>`;
+const cloud = (x,y) => `<g fill="#fff"><circle cx="${x-5}" cy="${y}" r="5"/><circle cx="${x+1}" cy="${y-3}" r="6"/><circle cx="${x+7}" cy="${y+1}" r="4.5"/><rect x="${x-5}" y="${y}" width="12" height="5"/></g>`;
+
+const ART = [
+  // たね
+  () => GRASS + `<g transform="rotate(-18 0 4)"><ellipse cx="0" cy="4" rx="7.5" ry="10" fill="#7a4b2a"/><ellipse cx="-2.6" cy="-0.5" rx="2.2" ry="4.2" fill="#a8754d"/></g>` + SOIL
+        + sparkle(-15,-12,4.5) + sparkle(15,-16,3.5) + sparkle(18,-4,2.2),
+  // めばえ
+  () => GRASS + `<circle cx="-16" cy="-16" r="6" fill="#f4c542"/>`
+        + `<path d="M0 13Q1 2 -1 -6" stroke="#4f9a4a" stroke-width="3.6" fill="none" stroke-linecap="round"/>`
+        + `<path d="M-1 -6Q7 -16 15 -9Q7 -1 -1 -6Z" fill="#6bb45a"/><path d="M-0.5 -1Q-7 -8 -12 -4Q-6 2 -0.5 -1Z" fill="#5aa64f"/>` + SOIL,
+  // ふたば
+  () => GRASS + stem(16,-3)
+        + `<path d="M0 -3Q-4 -17 -20 -12Q-14 -1 0 -3Z" fill="#6bb45a"/><path d="M0 -3Q4 -17 20 -12Q14 -1 0 -3Z" fill="#5aa64f"/>`
+        + `<path d="M0 -3Q-8 -10 -15 -11M0 -3Q8 -10 15 -11" stroke="#3f8a40" stroke-width="1.2" fill="none" stroke-linecap="round"/>`
+        + sparkle(-18,-22,3) + sparkle(19,-23,2.5),
+  // つぼみ
+  () => GRASS + stem(17,-10) + sideLeaves(5)
+        + `<path d="M0 -27Q9 -19 5 -11Q0 -7 -5 -11Q-9 -19 0 -27Z" fill="#e46f8a"/><path d="M-1.5 -22Q-4 -17 -3 -13" stroke="#f6b2c1" stroke-width="1.6" fill="none" stroke-linecap="round"/>`
+        + `<path d="M-5.5 -11Q0 -5 5.5 -11Q4 -6 0 -5Q-4 -6 -5.5 -11Z" fill="#4f9a4a"/>`,
+  // はな
+  () => GRASS + stem(17,-8) + sideLeaves(8)
+        + [0,1,2,3,4,5].map(k => `<ellipse cx="0" cy="-7.5" rx="5.5" ry="7.5" fill="${k%2?"#f08aa0":"#ea7590"}" transform="translate(0 -14) rotate(${k*60})"/>`).join("")
+        + `<circle cx="0" cy="-14" r="5.5" fill="#f4c542"/><circle cx="-1.5" cy="-15.5" r="1.8" fill="#fbe08a"/>`
+        + sparkle(-20,-20,3.5) + sparkle(20,-12,2.8),
+  // き
+  () => GRASS + canopy + sparkle(20,-22,3) + sparkle(-21,-20,2.4),
+  // りんごのき
+  () => GRASS + canopy
+        + [[-7,-13],[7,-17],[11,-4],[-12,-2],[1,-4],[-14,-12]].map(([x,y]) => `<circle cx="${x}" cy="${y}" r="3.3" fill="#d94b3d"/><circle cx="${x-1}" cy="${y-1.2}" r="0.9" fill="#f3a197"/>`).join("")
+        + `<circle cx="16" cy="18" r="3.3" fill="#d94b3d"/>`,
+  // もり
+  () => GRASS + pine(-16,15,0.8,"#5aa64f") + pine(16,15,0.8,"#5aa64f") + pine(0,18,1.15,"#3f8a4a")
+        + `<path d="M-22 22h3v-3a3.5 3.5 0 1 0 -3 0z" fill="#fff"/><ellipse cx="-20.5" cy="18.5" rx="4" ry="2.6" fill="#e2574a"/>` + sparkle(22,-18,3),
+  // にじ
+  () => ["#e85c5c","#f2a33a","#f4d03f","#6bb45a","#4a9ad4","#8a6bc7"].map((c,j) => { const r = 29 - j*3.7; return `<path d="M${-r} 14A${r} ${r} 0 0 1 ${r} 14" stroke="${c}" stroke-width="3.9" fill="none"/>`; }).join("")
+        + GRASS + cloud(-22,10) + cloud(17,10),
+  // どくしょおう
+  () => `<path d="M0 26Q-13 19 -29 22L-29 7Q-13 4 0 11Q13 4 29 7L29 22Q13 19 0 26Z" fill="#d0563f"/>`
+        + `<path d="M0 23Q-12 16 -26 19L-26 5Q-12 2 0 9Z" fill="#fff"/><path d="M0 23Q12 16 26 19L26 5Q12 2 0 9Z" fill="#f7f3ea"/>`
+        + `<path d="M-21 9.5Q-12 8 -5 11M-21 13.5Q-12 12 -5 15M5 11Q12 8 21 9.5M5 15Q12 12 21 13.5" stroke="#d8cdb8" stroke-width="1.2" fill="none" stroke-linecap="round"/>`
+        + `<path d="M-15 1L-17 -17L-8 -8L0 -23L8 -8L17 -17L15 1Z" fill="#f4c542" stroke="#c9961f" stroke-width="1.5" stroke-linejoin="round"/>`
+        + `<rect x="-15" y="-4" width="30" height="5" fill="#e0ac2f"/>`
+        + `<circle cx="-17" cy="-17" r="2.7" fill="#e85c5c"/><circle cx="0" cy="-23" r="2.9" fill="#4a9ad4"/><circle cx="17" cy="-17" r="2.7" fill="#e85c5c"/><circle cx="0" cy="-1.5" r="2" fill="#4a9ad4"/><circle cx="-8" cy="-1.5" r="1.5" fill="#e85c5c"/><circle cx="8" cy="-1.5" r="1.5" fill="#e85c5c"/>`
+        + sparkle(-23,-14,3.5,"#e0ac2f") + sparkle(23,-9,2.8,"#e0ac2f") + sparkle(-20,-26,2,"#e0ac2f")
+];
+const SKY = i => i === 9 ? "#f1e9fb" : "#dcf0f6";
+
+/* わく：どう → ぎん → きん → とくべつ */
+const TIER = [
+  { main:"#c4874f", dark:"#9c6436", ring:"#ecc9a2", dot:"#fff3e4" },
+  { main:"#a9b5bf", dark:"#7f8c97", ring:"#e3e9ee", dot:"#ffffff" },
+  { main:"#e2ad2e", dark:"#b7861b", ring:"#f8df91", dot:"#fffbe8", rib:"#d0563f", ribD:"#a8402d" }
+];
+TIER.push({ ...TIER[2], ray1:"#f8d66a", ray2:"#f3b23c" });
+const GRAY = { main:"#d6dad9", dark:"#c4c9c7", ring:"#e7eae9", dot:"#f5f6f6", rib:"#d3d7d6", ribD:"#c4c9c7", ray1:"#e7eae9", ray2:"#dde1e0" };
+const tierOf = i => i < 3 ? 0 : i < 6 ? 1 : i < 9 ? 2 : 3;
+let uidN = 0;
+const scallops = (n, R, r, fill) => { let s = `<circle cx="60" cy="56" r="${R}" fill="${fill}"/>`; for (let k=0;k<n;k++){ const a = k*2*Math.PI/n; s += `<circle cx="${(60+R*Math.cos(a)).toFixed(2)}" cy="${(56+R*Math.sin(a)).toFixed(2)}" r="${r}" fill="${fill}"/>`; } return s; };
+
+function badgeSVG(i, got){
+  const t = tierOf(i), P = got ? TIER[t] : GRAY, id = "b" + (++uidN);
+  let s = `<svg class="bsvg" viewBox="0 0 120 120" aria-hidden="true"><defs>
+    <clipPath id="c${id}"><circle cx="60" cy="56" r="34"/></clipPath>
+    <filter id="f${id}"><feColorMatrix type="matrix" values="0 0 0 0 0.70  0 0 0 0 0.73  0 0 0 0 0.72  0 0 0 1 0"/></filter></defs>`;
+  if (t === 3){ // ひかり
+    for (let k=0;k<16;k++){
+      const a = k*Math.PI/8, b = 0.13, R = 58, r = 30;
+      const p = [[60+R*Math.cos(a),56+R*Math.sin(a)],[60+r*Math.cos(a-b),56+r*Math.sin(a-b)],[60+r*Math.cos(a+b),56+r*Math.sin(a+b)]].map(q=>q.map(v=>v.toFixed(1)).join(" ")).join("L");
+      s += `<path d="M${p}Z" fill="${k%2?P.ray2:P.ray1}"/>`;
+    }
+  }
+  if (t >= 2){ // リボン
+    s += `<path d="M47 82L36 116L44.5 110.5L50 118L60 86Z" fill="${P.rib}"/><path d="M73 82L84 116L75.5 110.5L70 118L60 86Z" fill="${P.ribD}"/>`;
+  }
+  if (t === 0) s += `<circle cx="60" cy="56" r="47.5" fill="${P.dark}"/><circle cx="60" cy="56" r="45.5" fill="${P.main}"/>`;
+  else { const n = t === 1 ? 18 : 24, rr = t === 1 ? 7.5 : 6.2; s += scallops(n, 44, rr+1.6, P.dark) + scallops(n, 44, rr, P.main); }
+  if (t === 3 && got){
+    ["#e85c5c","#f2a33a","#f4d03f","#6bb45a","#4a9ad4"].forEach((c,j) => s += `<circle cx="60" cy="56" r="${39.6-j*1.25}" fill="none" stroke="${c}" stroke-width="1.5"/>`);
+  } else {
+    s += `<circle cx="60" cy="56" r="40" fill="${P.ring}"/><circle cx="60" cy="56" r="37.2" fill="none" stroke="${P.dot}" stroke-width="2.4" stroke-dasharray="0.1 5.2" stroke-linecap="round"/>`;
+  }
+  s += `<circle cx="60" cy="56" r="34.2" fill="${P.dark}"/><circle cx="60" cy="56" r="34" fill="${got ? SKY(i) : "#f2f4f3"}"/>`;
+  s += `<g clip-path="url(#c${id})"><g ${got ? "" : `filter="url(#f${id})"`} transform="translate(60 56)">${ART[i]()}</g></g>`;
+  if (got) s += `<path d="M38 36A30 30 0 0 1 64 27" stroke="#fff" stroke-opacity=".55" stroke-width="3" fill="none" stroke-linecap="round"/>`;
+  return s + `</svg>`;
+}
+
+/* ---------- がめん ---------- */
+const $ = id => document.getElementById(id);
+const views = { read:$("v-read"), cal:$("v-cal"), badge:$("v-badge") };
+function showView(v){
+  Object.entries(views).forEach(([k,el]) => el.hidden = k !== v);
+  document.querySelectorAll(".tab").forEach(t => t.setAttribute("aria-selected", t.dataset.v === v));
+  if (v === "cal") renderCal();
+  if (v === "badge") renderBadges();
+  window.scrollTo(0,0);
+}
+document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => showView(t.dataset.v)));
+
+const panes = ["idle","running","feel","done"];
+function showPane(p){
+  panes.forEach(k => $(k).hidden = k !== p);
+  document.body.classList.toggle("reading", p !== "idle");
+}
+
+function renderIdle(){
+  const sec = db.sessions.filter(s => s.d === dateKey()).reduce((a,s)=>a+s.s,0);
+  const m = Math.floor(sec/60);
+  $("todayNum").textContent = m;
+  $("todayUnit").textContent = funit(m);
+  const on = db.settings.camera;
+  $("btnCam").setAttribute("aria-pressed", on);
+  $("camNote").style.visibility = on ? "visible" : "hidden";
+  const md = db.settings.mode || "free";
+  document.querySelectorAll(".mode").forEach(b => b.setAttribute("aria-checked", b.dataset.m === md));
+}
+document.querySelectorAll(".mode").forEach(b => b.addEventListener("click", () => {
+  db.settings.mode = b.dataset.m; save(); renderIdle();
+}));
+$("btnCam").addEventListener("click", () => {
+  db.settings.camera = !db.settings.camera; save(); renderIdle();
+});
+
+/* ---------- かめら（うごき けんしゅつ） ---------- */
+const AWAY_MS = 30000;   // うごきが ない まま 30びょう → いない
+const PIX_T = 18;        // 1がそ の あかるさの ちがい（0-255）
+const RATIO_T = 0.004;   // うごいた がその わりあい
+const SW = 64, SH = 48;
+const video = $("video");
+const cv = document.createElement("canvas"); cv.width = SW; cv.height = SH;
+const cx = cv.getContext("2d", { willReadFrequently: true });
+let stream = null, frames = [], lastMotion = 0, sampler = null, camGen = 0;
+
+async function startCamera(){
+  if (stream) return true;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return false;
+  const gen = ++camGen;
+  try{
+    const st = await navigator.mediaDevices.getUserMedia({ video:{ width:{ideal:320}, height:{ideal:240}, facingMode:"user" }, audio:false });
+    if (gen !== camGen){ st.getTracks().forEach(t => t.stop()); return false; } // とちゅうで とめられた
+    stream = st;
+    // かめらが ぬかれた とき
+    st.getVideoTracks().forEach(t => t.addEventListener("ended", () => {
+      if (stream !== st) return;
+      stopCamera(); camOn = false; camNotice = true; present = true; renderRun();
+    }));
+    video.srcObject = st;
+    await video.play().catch(()=>{});
+    frames = []; lastMotion = Date.now();
+    sampler = setInterval(sample, 200);
+    return true;
+  }catch(e){ return false; }
+}
+function stopCamera(){
+  camGen++;
+  clearInterval(sampler); sampler = null;
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; video.srcObject = null; frames = [];
+}
+function sample(){
+  if (!stream || video.readyState < 2 || mode !== "reading") return;
+  cx.drawImage(video, 0, 0, SW, SH);
+  const d = cx.getImageData(0, 0, SW, SH).data;
+  const g = new Uint8Array(SW*SH);
+  for (let i=0, j=0; i<d.length; i+=4, j++) g[j] = (d[i]*77 + d[i+1]*150 + d[i+2]*29) >> 8;
+  frames.push(g);
+  if (frames.length > 6) frames.shift();
+  if (frames.length < 6) return;
+  const a = frames[0]; // 1びょう まえ と くらべる（ゆっくりした うごきも ひろう）
+  let c = 0;
+  for (let k=0; k<g.length; k++) if (Math.abs(g[k]-a[k]) > PIX_T) c++;
+  if (c / g.length > RATIO_T) lastMotion = Date.now();
+}
+
+/* ---------- けいそく ---------- */
+let mode = "idle";        // idle / reading / paused / feel / done
+let elapsed = 0;          // ミリ秒
+let runGen = 0, camOn = false, present = true, preparing = false, lastTick = 0, lastSave = 0, wakeLock = null;
+
+async function keepAwake(on){
+  try{
+    if (on && "wakeLock" in navigator && !wakeLock) wakeLock = await navigator.wakeLock.request("screen");
+    if (!on && wakeLock){ await wakeLock.release(); wakeLock = null; }
+  }catch(e){ wakeLock = null; }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && mode === "reading") { wakeLock = null; keepAwake(true); }
+});
+
+async function beginReading(){
+  getAC(); // ぼたんを おした ときに おとの じゅんび（あとで びーぷを ならすため）
+  showPane("running");
+  mode = "reading"; present = true; camOn = false;
+  preparing = db.settings.camera;
+  const run = ++runGen;
+  renderRun();
+  if (preparing){
+    const ok = await startCamera();
+    if (run !== runGen) return;                        // あとから べつの かいしが あった
+    preparing = false;
+    if (mode !== "reading"){ stopCamera(); return; }  // じゅんびちゅうに やすむ／おわる が おされた
+    camOn = ok;
+    if (!ok) camNotice = true;
+  }
+  lastMotion = Date.now(); lastTick = performance.now();
+  keepAwake(true);
+  renderRun();
+}
+let camNotice = false;
+const LIMIT = 10 * 60 * 1000;   // 10ぷん たいまー
+let runMode = "free";           // free / t10
+
+$("btnStart").addEventListener("click", () => {
+  elapsed = 0; camNotice = false; runMode = db.settings.mode || "free";
+  beginReading();
+});
+
+$("btnPause").addEventListener("click", () => {
+  if (mode === "reading"){
+    mode = "paused"; preparing = false; stopCamera(); camOn = false; keepAwake(false); persistCurrent(); renderRun();
+  } else if (mode === "paused"){
+    beginReading();
+  }
+});
+
+$("btnEnd").addEventListener("click", finish);
+function finish(){
+  mode = "paused"; preparing = false; stopCamera(); camOn = false; keepAwake(false); renderRun();
+  if (elapsed < 60000){
+    $("dlgShort").showModal();
+  } else {
+    $("ringMsg").hidden = !(runMode === "t10" && elapsed >= LIMIT);
+    mode = "feel"; showPane("feel");
+  }
+}
+$("dlgCont").addEventListener("click", () => { $("dlgShort").close(); beginReading(); });
+$("dlgQuit").addEventListener("click", () => { $("dlgShort").close(); reset(); });
+$("dlgShort").addEventListener("cancel", e => e.preventDefault());
+
+function reset(){
+  mode = "idle"; elapsed = 0; db.current = null; save();
+  renderIdle(); showPane("idle");
+}
+
+document.querySelectorAll(".face").forEach(b => b.addEventListener("click", () => {
+  const before = totalMin();
+  const s = Math.round(elapsed/1000);
+  db.sessions.push({ d: db.current && db.current.d || dateKey(), s, f: Number(b.dataset.f), t: Date.now() });
+  db.current = null; save();
+  const after = totalMin();
+  const got = BADGES.map((b,i)=>[b,i]).filter(([b]) => before < b.m && after >= b.m).pop();
+  const min = Math.floor(s/60);
+  $("doneTime").innerHTML = `${timeHTML(min)} よんだよ`;
+  const nb = $("doneBadge");
+  if (got){
+    const [b,i] = got;
+    nb.innerHTML = `<div class="reveal"><span class="glow"></span>${badgeSVG(i,true)}</div><p class="nb-lb">あたらしい バッジ</p><p class="nb-name">「${b.name}」</p>`;
+    nb.hidden = false;
+  } else nb.hidden = true;
+  $("doneCheck").hidden = !!got;
+  mode = "done"; elapsed = 0; showPane("done");
+  chime(!!got);
+}));
+$("btnBack").addEventListener("click", reset);
+
+function persistCurrent(){
+  db.current = { d: (db.current && db.current.d) || dateKey(), ms: Math.round(elapsed), rm: runMode };
+  save(); lastSave = performance.now();
+}
+
+function renderRun(){
+  const t10 = runMode === "t10";
+  const shown = t10 ? Math.max(0, LIMIT - elapsed) : elapsed;
+  const total = t10 ? Math.ceil(shown/1000) : Math.floor(shown/1000), m = Math.floor(total/60), s = total % 60;
+  $("tLabel").hidden = !t10; $("tBar").hidden = !t10;
+  if (t10) $("tBarFill").style.width = Math.min(100, elapsed/LIMIT*100) + "%";
+  $("tMin").textContent = m; $("tMinU").textContent = funit(m); $("tSec").textContent = pad(s);
+  const counting = mode === "reading" && !preparing && (!camOn || present);
+  $("timer").classList.toggle("off", !counting);
+
+  const chip = $("chip"), msg = $("stateMsg");
+  $("camOff").hidden = camOn;
+  video.style.visibility = camOn ? "visible" : "hidden";
+  chip.hidden = !camOn || mode !== "reading";
+  if (camOn){
+    chip.className = "chip" + (present ? "" : " away");
+    chip.innerHTML = present ? icon("user") + "みているよ" : icon("userX") + "いないみたい";
+  }
+  msg.className = "state";
+  if (mode === "paused"){
+    msg.innerHTML = icon("pause") + "やすんでいるよ";
+    $("btnPause").className = "btn go";
+    $("btnPause").innerHTML = icon("play") + "つづける";
+  } else {
+    $("btnPause").className = "btn";
+    $("btnPause").innerHTML = icon("pause") + "やすむ";
+    if (preparing){ msg.innerHTML = icon("camera") + "じゅんび しているよ"; }
+    else if (camOn && !present){ msg.className = "state away"; msg.innerHTML = "もどってきたら また はかるよ"; }
+    else if (camNotice && !camOn){ msg.innerHTML = icon("cameraOff") + "かめらが つかえないよ。おわったら「おわる」を おしてね"; }
+    else msg.innerHTML = icon("bookOpen") + "よんでいるよ";
+  }
+}
+
+setInterval(() => {
+  const now = performance.now();
+  const dt = Math.min(now - lastTick, 65000);
+  lastTick = now;
+  if (mode !== "reading" || preparing) return;
+  if (camOn){
+    present = Date.now() - lastMotion < AWAY_MS;
+  } else present = true;
+  if (present) elapsed += dt;
+  if (runMode === "t10" && elapsed >= LIMIT){
+    elapsed = LIMIT; renderRun(); persistCurrent();
+    beep(); finish();
+    return;
+  }
+  renderRun();
+  if (now - lastSave > 5000) persistCurrent();
+}, 250);
+
+/* ---------- おと ---------- */
+let acShared = null;
+function getAC(){
+  try{
+    if (!acShared) acShared = new (window.AudioContext || window.webkitAudioContext)();
+    if (acShared.state === "suspended") acShared.resume();
+  }catch(e){ acShared = null; }
+  return acShared;
+}
+// ぴぴぴっ × 3かい
+function beep(){
+  const ac = getAC(); if (!ac) return;
+  const t0 = ac.currentTime + 0.05;
+  for (let set=0; set<3; set++){
+    for (let k=0; k<3; k++){
+      const t = t0 + set*0.9 + k*0.18;
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = "square"; o.frequency.value = 1760;
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.12, t+0.005);
+      g.gain.setValueAtTime(0.12, t+0.1); g.gain.linearRampToValueAtTime(0.0001, t+0.11);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t+0.12);
+    }
+  }
+}
+function chime(big){
+  try{
+    const ac = getAC(); if (!ac) return;
+    const notes = big ? [523.25,659.25,783.99,1046.5] : [659.25,783.99];
+    notes.forEach((f,i) => {
+      const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i*0.14;
+      o.type = "sine"; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.18, t+0.02); g.gain.exponentialRampToValueAtTime(0.0001, t+0.5);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t+0.55);
+    });
+  }catch(e){}
+}
+
+/* ---------- きろく（かれんだー） ---------- */
+const FACE = {3:"laugh",2:"smile",1:"meh"};
+const FACE_COLOR = {3:"#e08a2c",2:"var(--accent)",1:"#6b7a80"};
+let calY, calM, selDay;
+(function(){ const d = new Date(); calY = d.getFullYear(); calM = d.getMonth(); selDay = dateKey(d); })();
+$("prevM").addEventListener("click", () => { calM--; if (calM<0){calM=11;calY--;} renderCal(); });
+$("nextM").addEventListener("click", () => { calM++; if (calM>11){calM=0;calY++;} renderCal(); });
+
+function renderCal(){
+  const tm = totalMin();
+  $("sumTotal").innerHTML = timeHTML(tm);
+  $("sumCount").innerHTML = `<b>${db.sessions.length}</b>かい`;
+  $("calTitle").textContent = `${calY}ねん ${calM+1}がつ`;
+
+  const byDay = {};
+  db.sessions.forEach(s => { byDay[s.d] = (byDay[s.d]||0) + s.s; });
+  const first = new Date(calY, calM, 1).getDay();
+  const days = new Date(calY, calM+1, 0).getDate();
+  const today = dateKey();
+  let h = ["にち","げつ","か","すい","もく","きん","ど"].map((w,i)=>`<div class="wd${i===0?" sun":i===6?" sat":""}">${w}</div>`).join("");
+  for (let i=0;i<first;i++) h += `<div class="day empty"></div>`;
+  for (let d=1; d<=days; d++){
+    const k = `${calY}-${pad(calM+1)}-${pad(d)}`;
+    const sec = byDay[k] || 0;
+    const cls = ["day"]; if (sec) cls.push("has"); if (k===today) cls.push("today"); if (k===selDay) cls.push("sel");
+    const mm = Math.floor(sec/60);
+    h += `<button class="${cls.join(" ")}" data-k="${k}" aria-label="${calM+1}がつ ${d}にち"><span>${d}</span>${sec ? `<span class="stamp">${icon("bookOpen")}</span><span class="m">${mm}${funit(mm)}</span>` : ""}</button>`;
+  }
+  $("calGrid").innerHTML = h;
+  $("btnDelAll").disabled = db.sessions.length === 0;
+  renderDetail();
+}
+$("btnDelAll").addEventListener("click", () => $("dlgDel").showModal());
+$("delNo").addEventListener("click", () => $("dlgDel").close());
+$("delYes").addEventListener("click", () => {
+  db.sessions = []; db.current = null; save();
+  $("dlgDel").close();
+  selDay = dateKey(); renderCal(); renderIdle();
+  toast("きろくを けしたよ");
+});
+function toast(text){
+  const t = document.createElement("div"); t.className = "toast"; t.textContent = text;
+  document.body.appendChild(t); setTimeout(() => t.remove(), 2200);
+}
+$("calGrid").addEventListener("click", e => {
+  const b = e.target.closest("button.day"); if (!b) return;
+  selDay = b.dataset.k; renderCal();
+});
+function renderDetail(){
+  const [, mo, da] = selDay.split("-").map(Number);
+  const list = db.sessions.filter(s => s.d === selDay);
+  let h = `<h3>${mo}がつ ${da}にち</h3>`;
+  if (!list.length) h += `<p class="empty-msg">まだ きろくが ないよ</p>`;
+  else h += `<ul class="list">` + list.map((s,i) => {
+    const m = Math.floor(s.s/60);
+    return `<li><span class="n">${i+1}かいめ</span><span style="color:${FACE_COLOR[s.f]}">${icon(FACE[s.f]||"smile")}</span><span>${timeHTML(m)}</span></li>`;
+  }).join("") + `</ul>`;
+  $("detail").innerHTML = h;
+}
+
+/* ---------- バッジ ---------- */
+function renderBadges(){
+  const tm = totalMin();
+  const have = BADGES.filter(b => tm >= b.m).length;
+  const ni = BADGES.findIndex(b => tm < b.m);
+  if (ni === -1){
+    $("nextBox").innerHTML = `<div class="nb-art">${badgeSVG(9,true)}</div><div class="nb-txt"><p class="nb-lb">ぜんぶ あつめたよ！</p><p>あなたは <b>どくしょおう</b></p><div class="bar"><i style="width:100%"></i></div></div>`;
+  } else {
+    const prev = ni ? BADGES[ni-1].m : 0, goal = BADGES[ni].m;
+    const pct = Math.max(0, Math.min(100, (tm-prev)/(goal-prev)*100));
+    $("nextBox").innerHTML = `<div class="nb-art">${badgeSVG(ni,false)}</div><div class="nb-txt"><p class="nb-lb">つぎの バッジ</p><p>あと ${timeHTML(goal-tm)}</p><div class="bar"><i style="width:${pct}%"></i></div></div>`;
+  }
+  $("haveCount").innerHTML = `ほんを よむと たねが そだつよ<span><b>${have}</b> / ${BADGES.length}</span>`;
+  $("badgeGrid").innerHTML = BADGES.map((b,i) => {
+    const got = tm >= b.m;
+    return `<button class="badge${got?"":" lock"}" data-i="${i}">${badgeSVG(i,got)}<span class="bn">${got ? b.name : "？？？"}</span><span class="bt">${timeText(b.m)}</span></button>`;
+  }).join("");
+}
+$("badgeGrid").addEventListener("click", e => {
+  const b = e.target.closest(".badge"); if (b) openBadge(Number(b.dataset.i));
+});
+function openBadge(i){
+  const b = BADGES[i], tm = totalMin(), got = tm >= b.m;
+  $("dlgBadgeBody").innerHTML = `<div class="big-art${got?" pop":""}">${badgeSVG(i,got)}</div>`
+    + (got ? `<p class="dl-name">${b.name}</p><p class="dl-sub">${timeText(b.m)} よんで もらったよ</p>`
+           : `<p class="dl-name">？？？</p><p class="dl-sub">あと ${timeText(b.m-tm)} よむと もらえるよ</p>`);
+  $("dlgBadge").showModal();
+}
+$("dlgBadgeClose").addEventListener("click", () => $("dlgBadge").close());
+
+/* ---------- はじめ ---------- */
+$("resGo").addEventListener("click", () => { $("dlgResume").close(); beginReading(); });
+$("resEnd").addEventListener("click", () => { $("dlgResume").close(); finish(); });
+$("dlgResume").addEventListener("cancel", e => e.preventDefault());
+
+paintIcons();
+renderIdle();
+showPane("idle");
+if (db.current && db.current.ms > 0){
+  elapsed = db.current.ms; runMode = db.current.rm || "free";
+  mode = "paused"; showPane("running"); renderRun();
+  $("dlgResume").showModal();
+}
+window.addEventListener("pagehide", () => { if (["reading","paused","feel"].includes(mode)) persistCurrent(); });
+})();
+</script>
+</body>
+</html>
