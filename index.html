@@ -1,6 +1,33 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
+<!--
+╔══════════════════════════════════════════════════════════════╗
+║  ★ 先生用の設定 ★   書き換えるのは、下の 3 行の「＝」の右側だけです  ║
+╚══════════════════════════════════════════════════════════════╝
+  ・数字は全角（３）でも半角（3）でも大丈夫です。
+  ・まちがえて書いても、アプリは止まりません（その行はふつうの値になります）。
+  ・書き換えたら保存し、GitHub に index.html を上げ直してください。
+
+  【かんど】カメラが「人がいる」と判断する敏感さ。1〜5 のどれか。ふつうは 3。
+      1 にぶい ←――――――→ 5 びんかん
+      ・人がいないのに計り続ける ………… 数字を小さくする（例：3 → 2）
+      ・読んでいるのに止まってしまう …… 数字を大きくする（例：3 → 4）
+
+  【いないびょう】動きがないまま何秒たったら「いない」として止めるか。10〜120。ふつうは 30。
+
+  【しらべる】調整用の表示。「はい」で、カメラの横に動きの強さが出ます。
+      調整が終わったら「いいえ」にもどしてください。
+
+  ※ 画面の外側（左右のはし・上のはし）の動きは数えません。
+     窓やカーテンが画面のはしに来るように、カメラの向きを調整すると効果的です。
+-->
+<script type="text/plain" id="teacher-settings">
+かんど ＝ 3
+いないびょう ＝ 30
+しらべる ＝ いいえ
+</script>
+<!-- ↑ 先生用の設定はここまで。ここから下は書き換えないでください。 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- 外部への通信をすべて禁止（記録・映像が端末の外へ出ないようにする） -->
@@ -88,6 +115,14 @@ body.reading .tabs{display:none}
   font-size:14px;font-weight:700;background:var(--accent);color:#fff}
 .chip .ic{font-size:16px}
 .chip.away{background:#6f7775}
+/* しらべる表示（先生の調整用） */
+.cam-ov{position:absolute;inset:0;width:100%;height:100%;transform:scaleX(-1);image-rendering:pixelated;opacity:.55}
+.roi{position:absolute;left:12.5%;right:12.5%;top:16.7%;bottom:0;border:2px dashed rgba(255,255,255,.9)}
+.meter{width:min(460px,94%);font-size:14px;color:var(--sub)}
+.meter-bar{position:relative;height:14px;border-radius:7px;background:#e6e8e7;overflow:hidden}
+.meter-bar i{position:absolute;left:0;top:0;bottom:0;background:#4a9ad4;transition:width .2s}
+.meter-bar span{position:absolute;top:0;bottom:0;width:3px;background:var(--stop)}
+.meter p{margin:6px 0 0;text-align:center;font-variant-numeric:tabular-nums}
 .timer{display:flex;align-items:baseline;font-variant-numeric:tabular-nums;margin-top:6px}
 .timer .num{font-size:104px;font-weight:700;line-height:1;letter-spacing:-.02em}
 .timer small{font-size:30px;color:var(--sub);margin:0 18px 0 6px}
@@ -235,7 +270,13 @@ dialog .btn{min-width:150px;font-size:20px;padding:14px 18px}
       <div class="cam" id="camBox">
         <video id="video" playsinline muted></video>
         <span class="camoff" id="camOff" hidden><i data-i="cameraOff"></i></span>
+        <canvas class="cam-ov" id="camOv" width="8" height="6" hidden></canvas>
+        <span class="roi" id="roiBox" hidden></span>
         <span class="chip" id="chip" hidden></span>
+      </div>
+      <div class="meter" id="meter" hidden>
+        <div class="meter-bar"><i id="meterFill"></i><span id="meterLine"></span></div>
+        <p id="meterText"></p>
       </div>
       <p class="tlabel" id="tLabel" hidden><i data-i="timer"></i>のこり</p>
       <div class="timer" id="timer"><span class="num" id="tMin">0</span><small id="tMinU">ふん</small><span class="num" id="tSec">00</span><small>びょう</small></div>
@@ -540,15 +581,49 @@ $("btnCam").addEventListener("click", () => {
   db.settings.camera = !db.settings.camera; save(); renderIdle();
 });
 
-/* ---------- かめら（うごき けんしゅつ） ---------- */
-const AWAY_MS = 30000;   // うごきが ない まま 30びょう → いない
-const PIX_T = 18;        // 1がそ の あかるさの ちがい（0-255）
-const RATIO_T = 0.004;   // うごいた がその わりあい
-const SW = 64, SH = 48;
+/* ---------- 先生用の設定を よみこむ（ファイル先頭の かきかえ ばしょ） ---------- */
+function readSettings(){
+  const def = { level:3, awaySec:30, debug:false };
+  const src = (document.getElementById("teacher-settings") || {}).textContent || "";
+  const z2h = t => t.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).trim();
+  const get = key => { const m = src.match(new RegExp(key + "\\s*[=＝:：]\\s*([^\\n\\r]*)")); return m ? z2h(m[1]) : null; };
+  const out = { ...def };
+  const lv = parseInt(get("かんど"), 10);
+  if (lv >= 1 && lv <= 5) out.level = lv;
+  const sec = parseInt(get("いないびょう"), 10);
+  if (sec >= 10 && sec <= 120) out.awaySec = sec;
+  out.debug = /^(はい|true|on|1)$/i.test(get("しらべる") || "");
+  return out;
+}
+const CONF = readSettings();
+
+/* かんど 1〜5 → なかの すうち（ここは かきかえない） */
+const LEVELS = {
+  //    EDGE: りんかくの かわりかたの しきいち / NEED: うごいた ますの かず / KEEP: 1びょうのうち なんかい つづけば「いる」
+  1: { EDGE:40, NEED:4, KEEP:3 },
+  2: { EDGE:32, NEED:3, KEEP:3 },
+  3: { EDGE:26, NEED:2, KEEP:3 },
+  4: { EDGE:20, NEED:2, KEEP:2 },
+  5: { EDGE:15, NEED:1, KEEP:2 }
+};
+const LV = LEVELS[CONF.level];
+const AWAY_MS = CONF.awaySec * 1000;
+
+/* ---------- かめら（うごき けんしゅつ） ----------
+   1. 64×48 の しろくろ に ちぢめ、あかるさを そろえてから「りんかく（えっじ）」を とりだす
+      → へやの あかるさや かげの ぼんやりした へんかに つよい
+   2. 1びょう まえの りんかく と くらべ、8×6 の ますごとに うごいたかを しらべる
+   3. がめんの はし（ひだり・みぎ・うえ）の ますは かぞえない（まど・かーてん たいさく）
+   4. がめんの 7わり いじょうが いっせいに かわったら、ひかりの へんか として むし
+   5. 1びょう（5かい）のうち KEEP かい いじょう うごきが あれば「いる」 → いっしゅんの ひかりは むし */
+const SW = 64, SH = 48, COLS = 8, ROWS = 6, BW = SW / COLS, BH = SH / ROWS;
+const BLOCK_MIN = 6;            // 1ますの なかで かわった がそが この かず いじょう → その ますは うごいた
+const inROI = (c, r) => c >= 1 && c <= COLS - 2 && r >= 1;
+const ROI_COUNT = (COLS - 2) * (ROWS - 1);
 const video = $("video");
 const cv = document.createElement("canvas"); cv.width = SW; cv.height = SH;
 const cx = cv.getContext("2d", { willReadFrequently: true });
-let stream = null, frames = [], lastMotion = 0, sampler = null, camGen = 0;
+let stream = null, frames = [], hits = [], lastMotion = 0, sampler = null, camGen = 0;
 
 async function startCamera(){
   if (stream) return true;
@@ -565,7 +640,7 @@ async function startCamera(){
     }));
     video.srcObject = st;
     await video.play().catch(()=>{});
-    frames = []; lastMotion = Date.now();
+    frames = []; hits = []; lastMotion = Date.now();
     sampler = setInterval(sample, 200);
     return true;
   }catch(e){ return false; }
@@ -574,21 +649,55 @@ function stopCamera(){
   camGen++;
   clearInterval(sampler); sampler = null;
   if (stream) stream.getTracks().forEach(t => t.stop());
-  stream = null; video.srcObject = null; frames = [];
+  stream = null; video.srcObject = null; frames = []; hits = [];
+}
+function edgeMap(){
+  cx.drawImage(video, 0, 0, SW, SH);
+  const d = cx.getImageData(0, 0, SW, SH).data;
+  const g = new Float32Array(SW*SH);
+  let sum = 0;
+  for (let i=0, j=0; i<d.length; i+=4, j++){ g[j] = d[i]*0.3 + d[i+1]*0.59 + d[i+2]*0.11; sum += g[j]; }
+  const k = sum > 0 ? 128 * g.length / sum : 1;   // あかるさを そろえる
+  const e = new Float32Array(SW*SH);
+  for (let y=0; y<SH-1; y++) for (let x=0; x<SW-1; x++){
+    const i = y*SW + x;
+    e[i] = (Math.abs(g[i+1]-g[i]) + Math.abs(g[i+SW]-g[i])) * k;
+  }
+  return e;
 }
 function sample(){
   if (!stream || video.readyState < 2 || mode !== "reading") return;
-  cx.drawImage(video, 0, 0, SW, SH);
-  const d = cx.getImageData(0, 0, SW, SH).data;
-  const g = new Uint8Array(SW*SH);
-  for (let i=0, j=0; i<d.length; i+=4, j++) g[j] = (d[i]*77 + d[i+1]*150 + d[i+2]*29) >> 8;
-  frames.push(g);
+  const e = edgeMap();
+  frames.push(e);
   if (frames.length > 6) frames.shift();
   if (frames.length < 6) return;
-  const a = frames[0]; // 1びょう まえ と くらべる（ゆっくりした うごきも ひろう）
-  let c = 0;
-  for (let k=0; k<g.length; k++) if (Math.abs(g[k]-a[k]) > PIX_T) c++;
-  if (c / g.length > RATIO_T) lastMotion = Date.now();
+  const a = frames[0];                     // 1びょう まえ
+  const cnt = new Uint8Array(COLS*ROWS);
+  for (let y=0; y<SH; y++) for (let x=0; x<SW; x++){
+    const i = y*SW + x;
+    if (Math.abs(e[i]-a[i]) > LV.EDGE) cnt[((y/BH)|0)*COLS + ((x/BW)|0)]++;
+  }
+  let all = 0, roi = 0;
+  const moved = cnt.map(n => n >= BLOCK_MIN ? 1 : 0);
+  moved.forEach((m,b) => { if (m){ all++; if (inROI(b % COLS, (b / COLS)|0)) roi++; } });
+  const light = all >= COLS*ROWS*0.7;      // ぜんたいが いっせいに かわった → ひかり
+  const hit = !light && roi >= LV.NEED;
+  hits.push(hit);
+  if (hits.length > 5) hits.shift();
+  if (hits.filter(Boolean).length >= LV.KEEP) lastMotion = Date.now();
+  if (CONF.debug) drawMeter(roi, moved, light);
+}
+
+/* しらべる表示（先生の調整用） */
+const ovCtx = $("camOv").getContext("2d");
+function drawMeter(roi, moved, light){
+  ovCtx.clearRect(0, 0, COLS, ROWS);
+  moved.forEach((m,b) => { if (m){ ovCtx.fillStyle = inROI(b % COLS, (b / COLS)|0) ? "#ff3b30" : "#9aa3a0"; ovCtx.fillRect(b % COLS, (b / COLS)|0, 1, 1); } });
+  $("meterFill").style.width = Math.min(100, roi / ROI_COUNT * 100 * 3) + "%";
+  $("meterLine").style.left = Math.min(100, LV.NEED / ROI_COUNT * 100 * 3) + "%";
+  const left = Math.max(0, Math.ceil((AWAY_MS - (Date.now() - lastMotion)) / 1000));
+  $("meterText").textContent = light ? "ひかりの へんかを むししたよ"
+    : `うごき ${roi}／ひつよう ${LV.NEED} ・ かんど ${CONF.level} ・ とまるまで ${left}びょう`;
 }
 
 /* ---------- けいそく ---------- */
@@ -699,6 +808,8 @@ function renderRun(){
 
   const chip = $("chip"), msg = $("stateMsg");
   $("camOff").hidden = camOn;
+  const dbg = CONF.debug && camOn && mode === "reading";
+  $("camOv").hidden = $("roiBox").hidden = $("meter").hidden = !dbg;
   video.style.visibility = camOn ? "visible" : "hidden";
   chip.hidden = !camOn || mode !== "reading";
   if (camOn){
