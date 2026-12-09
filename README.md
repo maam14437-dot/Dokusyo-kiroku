@@ -18,15 +18,6 @@
 - `Content-Security-Policy` で外部への通信をすべて禁止しています。
 - 記録はブラウザごと・端末ごとに別々です。ブラウザの閲覧データを消すと記録も消えます。
 
-## GitHub Pages で公開する手順
-
-1. GitHub で新しいリポジトリを作ります（例：`dokusho-kiroku`、Public）。
-2. `index.html` をアップロードします（「Add file」→「Upload files」）。
-3. 「Settings」→「Pages」→「Branch」で `main` と `/ (root)` を選んで「Save」を押します。
-4. 数分後に `https://<ユーザー名>.github.io/dokusho-kiroku/` で開けます。
-
-カメラは HTTPS でしか使えないため、GitHub Pages（HTTPS）で公開する必要があります。
-
 ## カメラの感度を変える（先生用）
 
 `index.html` をメモ帳などで開くと、**いちばん上**に次の3行があります。書き換えるのは「＝」の右側だけです。
